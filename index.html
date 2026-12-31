@@ -13,32 +13,75 @@
   main { text-align: center; padding: 24px; max-width: 26rem; }
   a { display: inline-block; padding: 12px 24px; border-radius: 8px; background: #b3202c; color: #fff; font-weight: 600; text-decoration: none; }
   a:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+  #setup { margin-top: 32px; }
+  button { font: inherit; margin-top: 8px; padding: 8px 16px; cursor: pointer; }
   [hidden] { display: none; }
 </style>
 </head>
 <body>
 <main>
   <p id="msg">주소에 올바른 Zotero 키가 없습니다.</p>
-  <a id="open" hidden>Zotero에서 열기</a>
+  <p><a id="open" hidden>Zotero에서 열기</a></p>
+  <p id="setup" hidden>
+    Chrome이 물을 때 "항상 … 허용"을 이미 체크했다면<br>
+    <button id="on" type="button">앞으로 이 탭 자동으로 닫기</button>
+  </p>
 </main>
 <script>
   // The key sits after "#", so the browser never sends it to the server.
+  // Auto-close is off until it is turned on in this browser, with the button or
+  // by opening "#auto-close-on" once ("#auto-close-off" undoes it): while Chrome
+  // still asks "Open Zotero?", closing the tab would cancel that question.
+  var FLAG = "autoClose";
+  var $ = function (id) { return document.getElementById(id); };
+  var retry = 0;
+  var launchedAt = -Infinity;
+
+  function autoClose(value) {
+    try {
+      if (value !== undefined) localStorage.setItem(FLAG, value);
+      return localStorage.getItem(FLAG) === "on";
+    } catch (e) { return false; }
+  }
+
   function run() {
     var key = location.hash.slice(1);
     var ok = /^[A-Z0-9]{8}$/.test(key);
-    var link = document.getElementById("open");
-    var msg = document.getElementById("msg");
-    link.hidden = !ok;
+    clearTimeout(retry);
+    launchedAt = ok ? performance.now() : -Infinity;
+    $("open").hidden = !ok;
     if (!ok) {
-      link.removeAttribute("href");
-      msg.textContent = "주소에 올바른 Zotero 키가 없습니다.";
+      $("setup").hidden = true;
+      $("open").removeAttribute("href");
+      $("msg").textContent =
+        key === "auto-close-on" && autoClose("on") ? "이제 Zotero가 열리면 탭이 자동으로 닫힙니다." :
+        key === "auto-close-off" && !autoClose("off") ? "탭 자동 닫기를 껐습니다." :
+        "주소에 올바른 Zotero 키가 없습니다.";
       return;
     }
-    link.href = "zotero://open-pdf/library/items/" + key;
-    msg.textContent = "Zotero를 여는 중입니다. 열리지 않으면 아래 버튼을 눌러 주세요.";
-    location.href = link.href;
+    $("setup").hidden = autoClose();
+    $("open").href = "zotero://open-pdf/library/items/" + key;
+    $("msg").textContent = "Zotero를 여는 중입니다. 열리지 않으면 아래 버튼을 눌러 주세요.";
+    location.href = $("open").href;
+    // Chrome may hold back a launch that closely follows another. The focus is then still here, so try once more.
+    retry = setTimeout(function () {
+      if (!document.hasFocus()) return;
+      launchedAt = performance.now();
+      location.href = $("open").href;
+    }, 1500);
   }
+
+  // Zotero coming to the front takes the focus away soon after a launch. If it does not come, the tab stays with its button.
+  addEventListener("blur", function () {
+    if (performance.now() - launchedAt < 5000 && autoClose()) setTimeout(function () {
+      if (!document.hasFocus()) window.close();
+    }, 1000);
+  });
   addEventListener("hashchange", run);
+  $("open").addEventListener("click", function () { launchedAt = performance.now(); });
+  $("on").addEventListener("click", function () {
+    if (autoClose("on")) window.close();
+  });
   run();
 </script>
 </body>
