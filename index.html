@@ -65,18 +65,19 @@
     location.href = $("open").href;
     // Chrome may hold back a launch that closely follows another. The focus is then still here, so try once more.
     retry = setTimeout(function () {
-      if (!document.hasFocus()) return;
+      if (!document.hasFocus()) return closeSoon(); // Zotero was already in front, so there was no focus to lose
       launchedAt = performance.now();
       location.href = $("open").href;
     }, 1500);
   }
 
   // Zotero coming to the front takes the focus away soon after a launch. If it does not come, the tab stays with its button.
-  addEventListener("blur", function () {
+  function closeSoon() {
     if (performance.now() - launchedAt < 5000 && autoClose()) setTimeout(function () {
       if (!document.hasFocus()) window.close();
     }, 1000);
-  });
+  }
+  addEventListener("blur", closeSoon);
   addEventListener("hashchange", run);
   $("open").addEventListener("click", function () { launchedAt = performance.now(); });
   $("on").addEventListener("click", function () {
